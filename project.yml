@@ -1,0 +1,69 @@
+name: BillsTracker
+options:
+  bundleIdPrefix: dev.billstracker
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  BillsTracker:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Bills
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    entitlements:
+      path: App/BillsTracker.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.billstracker.shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.billstracker.app
+        TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - target: BillsWidget
+  BillsWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Bills Widget
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/BillsWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.billstracker.shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.billstracker.app.widget
+        TARGETED_DEVICE_FAMILY: "1"
+  BillsTrackerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: BillsTracker
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.billstracker.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  BillsTracker:
+    build:
+      targets:
+        BillsTracker: all
+    test:
+      targets: [BillsTrackerTests]
