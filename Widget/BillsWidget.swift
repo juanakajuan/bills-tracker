@@ -89,7 +89,7 @@ struct BillsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "BillsWidget", provider: Provider()) { BillsWidgetView(entry: $0) }
             .configurationDisplayName("Next bills")
-            .description("The next three unpaid bills, subscriptions and rent.")
+            .description("The next three unpaid bills and subscriptions.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

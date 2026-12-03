@@ -1,7 +1,7 @@
 import Foundation
 
 enum Category: String, CaseIterable, Identifiable, Hashable {
-    case bill, subscription, rent
+    case bill, subscription
 
     var id: String { rawValue }
 
@@ -9,7 +9,6 @@ enum Category: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .bill: "Bill"
         case .subscription: "Subscription"
-        case .rent: "Rent"
         }
     }
 
@@ -17,7 +16,6 @@ enum Category: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .bill: "doc.text"
         case .subscription: "arrow.triangle.2.circlepath"
-        case .rent: "house"
         }
     }
 }

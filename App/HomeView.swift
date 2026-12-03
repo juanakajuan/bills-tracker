@@ -23,7 +23,7 @@ struct HomeView: View {
                     ContentUnavailableView {
                         Label("No bills yet", systemImage: "calendar.badge.plus")
                     } description: {
-                        Text("Add your bills, subscriptions and rent to see what's due and get a reminder the day before.")
+                        Text("Add your bills and subscriptions to see what's due and get a reminder the day before.")
                     } actions: {
                         Button("Add your first item") { adding = true }
                             .buttonStyle(.borderedProminent)
