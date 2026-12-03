@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Run one journey against the run's simulator and collect its evidence.
+# Usage: bin/drive <JourneyClass>[/<testMethod>] [run dir]
+#   e.g. bin/drive AddItemJourney
+#        bin/drive MarkPaidJourney/testTogglePaidFromRow
+# Edits to harness/Journeys/*.swift are picked up (it builds incrementally before testing).
+# Evidence: build/verify/<run>/evidence/<journey>-<time>/ with named screenshots, store.txt, reminders.txt,
+# test.log and the .xcresult. Exit code is the journey's result.
+source "$(dirname "$0")/common.sh"
+JOURNEY="${1:?usage: bin/drive <JourneyClass>[/<testMethod>] [run dir]}"
+resolve_run "${2:-}"
+
+OUT="$EVIDENCE/${JOURNEY//\//.}-$(date +%H%M%S)"
+mkdir -p "$OUT"
+RESULT="$OUT/result.xcresult"
+
+# Only the generated project is regenerated; it lives in work/, never next to the repo's own project.
+xcodegen --quiet --spec "$SKILL_DIR/harness/project.yml" --project "$WORK"
+set +e
+xcodebuild test \
+  -project "$WORK/BillsVerify.xcodeproj" -scheme BillsVerify \
+  -destination "id=$UDID" -derivedDataPath "$WORK/dd" \
+  -only-testing:"VerifyUITests/$JOURNEY" -resultBundlePath "$RESULT" > "$OUT/test.log" 2>&1
+STATUS=$?
+set -e
+
+# Screenshots, named by the journey's shot("...") calls.
+ATT="$OUT/.attachments"
+xcrun xcresulttool export attachments --path "$RESULT" --output-path "$ATT" > /dev/null 2>&1 || true
+if [ -f "$ATT/manifest.json" ]; then
+  /usr/bin/python3 - "$ATT" "$OUT" <<'PY'
+import json, os, shutil, sys
+att, out = sys.argv[1], sys.argv[2]
+for test in json.load(open(os.path.join(att, "manifest.json"))):
+    for a in test.get("attachments", []):
+        name = a.get("suggestedHumanReadableName") or a["exportedFileName"]
+        base = name.split("_0_")[0] if "_0_" in name else os.path.splitext(name)[0]
+        ext = os.path.splitext(a["exportedFileName"])[1]
+        shutil.copy(os.path.join(att, a["exportedFileName"]), os.path.join(out, base + ext))
+PY
+  rm -rf "$ATT"
+fi
+
+"$SKILL_DIR/bin/inspect" "$RUN" "$OUT" > /dev/null
+grep -E "error:|failed|passed|Test Case|\*\* TEST" "$OUT/test.log" | tail -15
+echo "evidence: $OUT"
+ls "$OUT"
+exit $STATUS

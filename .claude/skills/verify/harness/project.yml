@@ -1,0 +1,27 @@
+# Verification harness. Includes the app's own spec unchanged and adds one UI-test target
+# that drives the real app. bin/launch generates it into build/verify/<run>/work; it is never
+# written next to the repo's BillsTracker.xcodeproj.
+include:
+  - ../../../../project.yml
+name: BillsVerify
+targets:
+  VerifyUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Journeys]
+    dependencies:
+      - target: BillsTracker
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.billstracker.app.verify
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: BillsTracker
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  BillsVerify:
+    build:
+      targets:
+        BillsTracker: all
+        VerifyUITests: [test]
+    test:
+      targets: [VerifyUITests]

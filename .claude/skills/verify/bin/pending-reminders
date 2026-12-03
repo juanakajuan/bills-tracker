@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Read-only: list the app's pending (scheduled, not yet delivered) reminders on a simulator.
+# Reads the simulator's UserNotifications store directly; the app has no debug UI for this.
+# Usage: bin/pending-reminders <simulator UDID> [bundle id, default dev.billstracker.app]
+set -euo pipefail
+UDID="${1:?usage: bin/pending-reminders <simulator UDID> [bundle id]}"
+BUNDLE="${2:-dev.billstracker.app}"
+DIR="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/UserNotifications"
+
+exec /usr/bin/python3 -I - "$DIR" "$BUNDLE" <<'PY'
+import os, plistlib, sys
+from datetime import datetime, timezone
+
+notif_dir, bundle = sys.argv[1], sys.argv[2]
+
+def unarchive(path):
+    p = plistlib.load(open(path, "rb")); objs = p["$objects"]
+    def r(x):
+        if isinstance(x, plistlib.UID): x = objs[x.data]
+        if isinstance(x, dict) and "NS.keys" in x: return {r(k): r(v) for k, v in zip(x["NS.keys"], x["NS.objects"])}
+        if isinstance(x, dict) and "NS.objects" in x: return [r(v) for v in x["NS.objects"]]
+        if isinstance(x, dict) and "NS.string" in x: return x["NS.string"]
+        return x
+    return r(p["$top"]["root"])
+
+library = os.path.join(notif_dir, "Library.plist")
+if not os.path.exists(library):
+    print("(notification store not created yet)"); sys.exit(0)
+folder = unarchive(library).get(bundle)
+pending = os.path.join(notif_dir, folder, "PendingNotifications.plist") if folder else None
+if not pending or not os.path.exists(pending):
+    print("(none: app has no pending reminders)"); sys.exit(0)
+
+rows = unarchive(pending)
+print(f"{len(rows)} pending")
+for n in rows:
+    t = n.get("TriggerDateComponents", {})
+    fire = f'{t.get("NS.year")}-{t.get("NS.month"):02}-{t.get("NS.day"):02} {t.get("NS.hour"):02}:{t.get("NS.minute"):02}' if t else n.get("UNNotificationTriggerType")
+    info = n.get("UNNotificationUserInfo", {})
+    due = datetime.fromtimestamp(info["due"]).strftime("%Y-%m-%d") if "due" in info else "?"
+    print(f'fires {fire} | "{n.get("AppNotificationTitle")}" | {n.get("AppNotificationMessage")} | '
+          f'category {n.get("SBSPushStoreNotificationCategoryKey")} | due {due} | item {info.get("itemID")}')
+PY

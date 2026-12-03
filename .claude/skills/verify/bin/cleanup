@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Tear down what bin/launch created for one run: its simulator (by UDID) and its work/ dir.
+# Evidence in build/verify/<run>/evidence/ is kept.
+# Usage: bin/cleanup [run dir]
+source "$(dirname "$0")/common.sh"
+resolve_run "${1:-}"
+
+# Only delete a simulator this run created: the name must carry this run's id.
+if xcrun simctl list devices | grep -F "$UDID" | grep -qF "Bills Verify $RUN_ID"; then
+  xcrun simctl shutdown "$UDID" 2>/dev/null || true
+  xcrun simctl delete "$UDID"
+  echo "deleted simulator $UDID"
+else
+  echo "simulator $UDID already gone (or not ours); left alone"
+fi
+rm -rf "$WORK"
+echo "kept evidence: $EVIDENCE"
+ls "$EVIDENCE"
