@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Read-only: is this run's simulator worth driving? Exit 0 when every check passes.
+# Usage: bin/doctor [run dir]
+source "$(dirname "$0")/common.sh"
+resolve_run "${1:-}"
+
+fail=0
+check() { if eval "$2" > /dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
+
+echo "run $RUN, simulator $UDID"
+check "simulator exists and is ours (Bills Verify $RUN_ID)" \
+  "xcrun simctl list devices | grep -F '$UDID' | grep -qF 'Bills Verify $RUN_ID'"
+check "simulator is booted" "xcrun simctl list devices | grep -F '$UDID' | grep -q Booted"
+check "app is installed" "xcrun simctl get_app_container '$UDID' '$BUNDLE_ID' app"
+check "app group container exists" "xcrun simctl get_app_container '$UDID' '$BUNDLE_ID' '$APP_GROUP'"
+check "harness project generated" "test -d '$WORK/BillsVerify.xcodeproj'"
+
+if APP="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" app 2>/dev/null)"; then
+  echo "      installed build: $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Info.plist")), built $(stat -f %Sm "$APP/BillsTracker")"
+fi
+if GROUP="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" "$APP_GROUP" 2>/dev/null)"; then
+  STORE="$GROUP/Library/Application Support/default.store"
+  if [ -f "$STORE" ]; then echo "      store: $(sqlite3 "$STORE" 'select count(*) from ZBILLITEM') item(s)"; else echo "      store: not created yet (app never opened)"; fi
+fi
+exit $fail

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Read-only: dump the side effects a user cannot see on Home: the SwiftData store and pending reminders.
+# Usage: bin/inspect [run dir] [output dir]   (prints to stdout; with an output dir also writes store.txt, reminders.txt)
+source "$(dirname "$0")/common.sh"
+resolve_run "${1:-}"
+OUT="${2:-}"
+
+GROUP="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" "$APP_GROUP")"
+STORE="$GROUP/Library/Application Support/default.store"
+
+store() {
+  echo "# SwiftData store: $STORE"
+  [ -f "$STORE" ] || { echo "(no store yet)"; return; }
+  # Dates are Core Data seconds since 2001-01-01 UTC; shown in the simulator's (host's) local time.
+  sqlite3 -header -column "$STORE" "
+    select ZNAME as name, ZAMOUNT as amount, ZCATEGORYRAW as category, ZRULEKIND as rule, ZRULEDAY as day, ZRULEMONTH as month,
+           datetime(ZPAIDDUEDATE + 978307200, 'unixepoch', 'localtime') as paid_due
+    from ZBILLITEM order by ZNAME;"
+}
+
+reminders() {
+  echo "# Pending reminders (UNUserNotificationCenter, this app)"
+  "$SKILL_DIR/bin/pending-reminders" "$UDID"
+}
+
+if [ -n "$OUT" ]; then
+  mkdir -p "$OUT"
+  store | tee "$OUT/store.txt"
+  reminders | tee "$OUT/reminders.txt"
+else
+  store; reminders
+fi

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Start a verification run: a new, empty simulator of our own, the harness project, the app built and installed.
+# Usage: bin/launch [device type name, default "iPhone 18 Pro"]
+# Prints the run dir. Ready when it prints "READY <run dir>".
+source "$(dirname "$0")/common.sh"
+
+DEVICE="${1:-iPhone 18 Pro}"
+RUN_ID="$(date +%Y%m%d-%H%M%S)-$$"
+RUN="$RUNS/$RUN_ID"
+WORK="$RUN/work"
+mkdir -p "$WORK" "$RUN/evidence"
+
+# Newest iOS runtime that supports the device (some installed runtimes are tied to one device model).
+RUNTIME="$(xcrun simctl list runtimes -j | /usr/bin/python3 -c '
+import json, sys
+device = sys.argv[1]
+rs = [r for r in json.load(sys.stdin)["runtimes"]
+      if r["isAvailable"] and r["platform"] == "iOS"
+      and any(t["name"] == device for t in r.get("supportedDeviceTypes", []))]
+if not rs: sys.exit("no installed iOS runtime supports " + device)
+print(sorted(rs, key=lambda r: [int(x) for x in r["version"].split(".")])[-1]["identifier"])' "$DEVICE")"
+UDID="$(xcrun simctl create "Bills Verify $RUN_ID" "$DEVICE" "$RUNTIME")"
+printf 'UDID=%s\nRUN_ID=%s\n' "$UDID" "$RUN_ID" > "$RUN/state.env"
+ln -sfn "$RUN_ID" "$RUNS/latest"
+echo "run $RUN, simulator $UDID ($DEVICE, $RUNTIME)"
+
+xcrun simctl boot "$UDID"
+xcrun simctl bootstatus "$UDID" -b > /dev/null
+
+xcodegen --quiet --spec "$SKILL_DIR/harness/project.yml" --project "$WORK"
+xcodebuild build-for-testing \
+  -project "$WORK/BillsVerify.xcodeproj" -scheme BillsVerify \
+  -destination "id=$UDID" -derivedDataPath "$WORK/dd" > "$WORK/build.log" 2>&1 \
+  || { tail -30 "$WORK/build.log"; echo "build failed, full log $WORK/build.log" >&2; exit 1; }
+
+xcrun simctl install "$UDID" "$WORK/dd/Build/Products/Debug-iphonesimulator/BillsTracker.app"
+# Usable, not just installed: the app must launch and open its store without crashing.
+xcrun simctl launch "$UDID" "$BUNDLE_ID" > /dev/null
+/bin/sleep 3
+# Capture first: piping into `grep -q` under pipefail fails with SIGPIPE when grep exits early on a match.
+JOBS=$(xcrun simctl spawn "$UDID" launchctl list)
+grep -q "UIKitApplication:$BUNDLE_ID" <<< "$JOBS" \
+  || { echo "app exited right after launch; see: xcrun simctl spawn $UDID log show --last 1m --predicate 'process == \"BillsTracker\"'" >&2; exit 1; }
+xcrun simctl terminate "$UDID" "$BUNDLE_ID"
+echo "READY $RUN"
